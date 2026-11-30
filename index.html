@@ -1,0 +1,1902 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Kilometrówka">
+<meta name="theme-color" content="#1f7a4d" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<title>Kilometrówka — Ewidencja przebiegu pojazdu</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/exifr@7/dist/lite.umd.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+<style>
+:root{
+  --bg:#f6f6f3;
+  --fg:#181816;
+  --mut:#686862;
+  --ac:#1f7a4d;
+  --ac2:#27925d;
+  --on:#ffffff;
+  --red:#c0392b;
+  --amb:#d97706;
+  --gl:rgba(255,255,255,.68);
+  --gl2:rgba(255,255,255,.86);
+  --bd:rgba(24,24,22,.10);
+  --sh:0 10px 30px rgba(24,24,22,.07),inset 0 1px 0 rgba(255,255,255,.8);
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#141413;
+    --fg:#f2f2ee;
+    --mut:#9d9d96;
+    --ac:#2ca368;
+    --ac2:#35b877;
+    --on:#ffffff;
+    --red:#e05244;
+    --amb:#f59e0b;
+    --gl:rgba(32,32,30,.72);
+    --gl2:rgba(40,40,38,.90);
+    --bd:rgba(255,255,255,.11);
+    --sh:0 12px 32px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.08);
+  }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{
+  margin:0;
+  min-height:100lvh;
+  background:var(--bg);
+  color:var(--fg);
+  font:16px/1.4 -apple-system,system-ui,"Segoe UI",sans-serif;
+  touch-action:pan-x pan-y;
+}
+body::before{
+  content:"";
+  position:fixed;
+  inset:0;
+  min-height:100lvh;
+  z-index:-1;
+  pointer-events:none;
+  background:
+    radial-gradient(circle at 12% 8%,rgba(39,146,93,.15),transparent 42%),
+    radial-gradient(circle at 88% 18%,rgba(31,122,77,.10),transparent 45%),
+    radial-gradient(circle at 50% 92%,rgba(39,146,93,.10),transparent 50%),
+    var(--bg);
+}
+main{
+  max-width:520px;
+  margin:0 auto;
+  padding:calc(12px + env(safe-area-inset-top,0px)) 16px calc(98px + env(safe-area-inset-bottom,0px));
+}
+h2{font-size:17px;font-weight:700;margin:20px 0 8px;letter-spacing:-.01em}
+.mut{color:var(--mut);font-size:13.5px}
+.card{
+  background:var(--gl);
+  backdrop-filter:blur(20px);
+  -webkit-backdrop-filter:blur(20px);
+  border:1px solid var(--bd);
+  border-radius:22px;
+  padding:14px 16px;
+  margin-bottom:10px;
+  box-shadow:var(--sh);
+}
+.top-bar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  margin-bottom:10px;
+}
+.circles{display:flex;gap:10px;align-items:center}
+.ci{
+  width:72px;height:72px;
+  border-radius:50%;
+  background:var(--gl);
+  backdrop-filter:blur(20px);
+  -webkit-backdrop-filter:blur(20px);
+  border:2px solid var(--ac);
+  box-shadow:var(--sh);
+  display:flex;flex-direction:column;
+  align-items:center;justify-content:center;
+  text-align:center;
+  padding:4px;
+}
+.ci b{font-size:15px;line-height:1.1;font-weight:800}
+.ci span{font-size:10px;color:var(--mut);margin-top:2px;line-height:1.1}
+.vpill{
+  flex:1;
+  min-width:0;
+  background:var(--gl);
+  backdrop-filter:blur(20px);
+  -webkit-backdrop-filter:blur(20px);
+  border:1px solid var(--bd);
+  border-radius:20px;
+  padding:10px 12px;
+  box-shadow:var(--sh);
+  display:flex;flex-direction:column;justify-content:center;
+}
+.vpill .reg{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vpill .sub{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.tot{font-size:32px;font-weight:800;letter-spacing:-.02em;line-height:1.15;margin:4px 0}
+.big{
+  width:100%;
+  padding:17px 18px;
+  border:0;
+  border-radius:22px;
+  background:linear-gradient(180deg,var(--ac2),var(--ac));
+  color:var(--on);
+  font:inherit;
+  font-size:17px;
+  font-weight:700;
+  box-shadow:0 10px 24px rgba(31,122,77,.28);
+  cursor:pointer;
+  transition:transform .14s ease,box-shadow .2s ease,background .25s ease;
+}
+.big.stop{
+  background:linear-gradient(180deg,#d9483b,var(--red));
+  box-shadow:0 10px 24px rgba(192,57,43,.28);
+}
+.big:active,.btn:active,.chip:active{transform:scale(.975)}
+.btn{
+  padding:11px 14px;
+  border:1px solid var(--bd);
+  border-radius:16px;
+  background:var(--gl2);
+  color:var(--fg);
+  font:inherit;
+  font-size:14.5px;
+  font-weight:600;
+  cursor:pointer;
+  transition:transform .14s ease,background .15s ease;
+}
+.btn.p{
+  background:linear-gradient(180deg,var(--ac2),var(--ac));
+  color:var(--on);
+  border-color:transparent;
+}
+.btn.d{
+  color:var(--red);
+  border-color:rgba(192,57,43,.28);
+}
+.btn.sm{padding:7px 11px;font-size:13px;border-radius:12px}
+.gap{display:flex;gap:8px;flex-wrap:wrap}
+input,select{
+  width:100%;
+  padding:11px 12px;
+  margin:4px 0 10px;
+  border:1px solid var(--bd);
+  border-radius:15px;
+  background:var(--gl2);
+  color:var(--fg);
+  font:inherit;
+  font-size:16px;
+}
+input:focus,select:focus{outline:2px solid var(--ac);border-color:transparent}
+
+.v{display:none}
+.v.on{display:block;animation:vIn .22s ease}
+@keyframes vIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* Bottom Liquid Glass Navigation */
+nav{
+  position:fixed;
+  left:50%;
+  bottom:max(10px,env(safe-area-inset-bottom,10px));
+  transform:translateX(-50%);
+  width:min(420px,calc(100vw - 24px));
+  height:56px;
+  padding:5px;
+  border-radius:28px;
+  background:var(--gl2);
+  backdrop-filter:blur(24px);
+  -webkit-backdrop-filter:blur(24px);
+  border:1px solid var(--bd);
+  box-shadow:0 12px 32px rgba(0,0,0,.14);
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  z-index:40;
+}
+#nv{
+  position:absolute;
+  top:5px;bottom:5px;left:5px;
+  width:calc((100% - 10px)/3);
+  border-radius:23px;
+  background:linear-gradient(180deg,var(--ac2),var(--ac));
+  box-shadow:0 4px 12px rgba(31,122,77,.3);
+  transition:transform .26s cubic-bezier(.22,1,.36,1);
+  pointer-events:none;
+}
+nav button{
+  position:relative;
+  z-index:1;
+  border:0;
+  background:none;
+  color:var(--fg);
+  font:inherit;
+  font-size:14px;
+  font-weight:700;
+  border-radius:23px;
+  cursor:pointer;
+  transition:color .2s ease;
+}
+nav button.on{color:var(--on)}
+
+/* Modals */
+.modal{
+  position:fixed;
+  inset:0;
+  z-index:80;
+  background:rgba(12,12,11,.48);
+  backdrop-filter:blur(6px);
+  -webkit-backdrop-filter:blur(6px);
+  display:none;
+  align-items:flex-end;
+  justify-content:center;
+  padding:env(safe-area-inset-top,12px) 10px max(10px,env(safe-area-inset-bottom,10px));
+}
+.modal.on{display:flex;animation:fadeIn .18s ease}
+.modal>.card{
+  width:100%;
+  max-width:500px;
+  max-height:90dvh;
+  overflow-y:auto;
+  margin:0;
+  background:var(--bg);
+  border-radius:26px;
+  padding:16px;
+  animation:sheetUp .24s cubic-bezier(.22,1,.36,1);
+}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes sheetUp{from{transform:translateY(24px);opacity:.7}to{transform:none;opacity:1}}
+
+/* Viewfinder Cropper */
+#vfWrap{
+  position:relative;
+  width:100%;
+  border-radius:16px;
+  overflow:hidden;
+  background:#0e0e0d;
+  border:1px solid var(--bd);
+  margin:8px 0;
+  user-select:none;
+  -webkit-user-select:none;
+  touch-action:none;
+}
+#vfCanvas{
+  display:block;
+  width:100%;
+  height:auto;
+}
+#vfBox{
+  position:absolute;
+  border:2.5px solid #2ee585;
+  box-shadow:0 0 0 9999px rgba(0,0,0,.46);
+  border-radius:8px;
+  cursor:move;
+  touch-action:none;
+}
+#vfBox::before{
+  content:"LICZNIK";
+  position:absolute;
+  top:-18px;left:0;
+  background:#2ee585;
+  color:#0a2214;
+  font-size:9px;
+  font-weight:800;
+  padding:1px 5px;
+  border-radius:4px;
+  letter-spacing:.04em;
+}
+#vfHandle{
+  position:absolute;
+  right:-10px;bottom:-10px;
+  width:24px;height:24px;
+  border-radius:50%;
+  background:#2ee585;
+  border:2px solid #0a2214;
+  cursor:nwse-resize;
+  touch-action:none;
+}
+.strip-row{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  background:var(--gl2);
+  border:1px solid var(--bd);
+  border-radius:14px;
+  padding:8px 10px;
+  margin:8px 0;
+}
+#cropPreview{
+  height:38px;
+  max-width:160px;
+  border-radius:6px;
+  border:1px solid var(--bd);
+  background:#fff;
+}
+.km-row{
+  display:flex;
+  align-items:center;
+  gap:6px;
+}
+.km-row input{
+  margin:0;
+  font-size:22px;
+  font-weight:800;
+  text-align:center;
+  letter-spacing:.02em;
+}
+.chip{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  padding:6px 10px;
+  border-radius:999px;
+  background:var(--gl2);
+  border:1px solid var(--bd);
+  font-size:12.5px;
+  font-weight:600;
+  cursor:pointer;
+}
+.trip-item{
+  padding:12px 0;
+  border-bottom:1px solid var(--bd);
+  display:flex;
+  gap:10px;
+  align-items:flex-start;
+}
+.trip-item:last-child{border-bottom:0;padding-bottom:2px}
+.thumbs{display:flex;gap:4px;flex-shrink:0}
+.thumbs img{
+  width:44px;height:44px;
+  object-fit:cover;
+  border-radius:10px;
+  border:1px solid var(--bd);
+  cursor:pointer;
+}
+.badge{
+  display:inline-block;
+  padding:2px 8px;
+  border-radius:999px;
+  font-size:11.5px;
+  font-weight:700;
+  background:rgba(31,122,77,.14);
+  color:var(--ac);
+}
+.badge.warn{background:rgba(217,119,6,.16);color:var(--amb)}
+.bld{
+  text-align:right;
+  font-size:11px;
+  color:var(--mut);
+  opacity:.72;
+  margin-top:16px;
+}
+</style>
+</head>
+<body>
+<main>
+  <!-- Top bar: 2 summary circles + vehicle pill below Dynamic Island -->
+  <div class="top-bar">
+    <div class="circles">
+      <div class="ci" id="c1"><b>0 km</b><span>W miesiącu</span></div>
+      <div class="ci" id="c2"><b>0 zł</b><span>Zwrot</span></div>
+    </div>
+    <div class="vpill" id="vpill" role="button" tabindex="0">
+      <div class="reg" id="vpReg">Pojazd służbowy</div>
+      <div class="sub" id="vpSub">Stawka: 1,15 zł/km</div>
+    </div>
+  </div>
+
+  <!-- TAB 0: TRASA -->
+  <section class="v on" id="v0">
+    <div class="card mut" id="install" hidden>
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+        <div><strong>Zainstaluj aplikację na iPhonie</strong><br>W Safari wybierz <b>Udostępnij → Do ekranu głównego</b>, aby korzystać z Kilometrówki w trybie pełnoekranowym i 100% offline.</div>
+        <button class="btn sm" id="instClose" aria-label="Zamknij">✕</button>
+      </div>
+    </div>
+
+    <h2>Bieżąca trasa</h2>
+    <div class="card" id="actCard">
+      <div class="mut" id="actLabel">Brak aktywnej trasy</div>
+      <div class="tot" id="actVal">Gotowy do jazdy</div>
+      <div class="mut" id="actMeta">Zrób zdjęcie licznika przed ruszeniem, aby zapisać stan początkowy, datę i lokalizację GPS.</div>
+      <div id="actThumbWrap" style="display:none;margin-top:10px;align-items:center;gap:10px">
+        <img id="actThumb" alt="Licznik startowy" style="width:64px;height:48px;object-fit:cover;border-radius:10px;border:1px solid var(--bd)">
+        <div class="mut" style="font-size:12.5px" id="actCoord"></div>
+      </div>
+    </div>
+
+    <button class="big" id="btnMain">📷 Rozpocznij trasę (Start)</button>
+    <div class="gap" style="margin-top:10px">
+      <button class="btn" id="btnCancelAct" style="display:none;flex:1">Anuluj trasę</button>
+      <button class="btn" id="btnQuickManual" style="flex:1">+ Dodaj gotową trasę</button>
+    </div>
+
+    <h2>Ostatnie przejazdy</h2>
+    <div class="card" id="recentList">
+      <div class="mut">Brak zapisanych tras. Kliknij zielony przycisk powyżej, aby zeskanować licznik.</div>
+    </div>
+  </section>
+
+  <!-- TAB 1: EWIDENCJA -->
+  <section class="v" id="v1">
+    <h2>Ewidencja przejazdów</h2>
+    <div class="card" style="padding:10px 12px">
+      <div class="gap" style="align-items:center">
+        <input type="month" id="fltMonth" style="flex:1;margin:0;min-width:0">
+        <button class="btn sm" id="btnAllMonths">Wszystkie</button>
+        <button class="btn p sm" id="btnAddHist">+ Wpis</button>
+      </div>
+    </div>
+    <div id="histContainer"></div>
+  </section>
+
+  <!-- TAB 2: RAPORT I MIEJSCA -->
+  <section class="v" id="v2">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h2 style="margin:16px 0 8px">Raport i eksport</h2>
+      <button class="btn sm" id="btnOpenOpt" aria-label="Opcje" title="Opcje" style="font-size:18px;padding:7px 11px">⚙️</button>
+    </div>
+
+    <div class="card">
+      <label class="mut">Okres zestawienia</label>
+      <input type="month" id="repMonth">
+      <div class="tot" id="repKm">0 km</div>
+      <div class="mut" id="repDetails">0 tras · 0,00 zł</div>
+      <div class="gap" style="margin-top:12px">
+        <button class="btn p" id="expPdf">Eksport PDF (Ewidencja)</button>
+        <button class="btn p" id="expXlsx">Excel (.xlsx)</button>
+        <button class="btn" id="expCsv">CSV</button>
+      </div>
+    </div>
+
+    <h2>Moje miejsca (dopasowanie GPS offline)</h2>
+    <div class="card">
+      <div class="mut" style="margin-bottom:8px">Gdy zrobisz zdjęcie w pobliżu zapisanego punktu, aplikacja automatycznie wpisze jego nazwę bez internetu.</div>
+      <input type="text" id="plName" placeholder="Nazwa miejsca (np. Biuro, Dom, Klient)">
+      <div class="gap">
+        <input type="number" id="plLat" step="any" placeholder="Szerokość (Lat)" style="flex:1;min-width:110px">
+        <input type="number" id="plLng" step="any" placeholder="Długość (Lng)" style="flex:1;min-width:110px">
+      </div>
+      <div class="gap">
+        <button class="btn" id="btnGetGps" style="flex:1">📍 Pobierz mój GPS</button>
+        <button class="btn p" id="btnAddPlace" style="flex:1">Zapisz miejsce</button>
+      </div>
+      <div id="placesList" style="margin-top:12px"></div>
+    </div>
+
+    <h2>Pojazd i stawka za 1 km</h2>
+    <div class="card">
+      <label class="mut">Numer rejestracyjny</label>
+      <input type="text" id="cfgReg" placeholder="np. DW 12345">
+      <label class="mut">Marka, model i pojemność silnika</label>
+      <input type="text" id="cfgCar" placeholder="np. Škoda Superb 2.0 TDI (pow. 900 cm³)">
+      <label class="mut">Kierowca (imię i nazwisko do ewidencji)</label>
+      <input type="text" id="cfgDriver" placeholder="np. Jan Kowalski">
+      <label class="mut">Stawka za 1 km (zł)</label>
+      <input type="number" id="cfgRate" step="0.01" min="0" inputmode="decimal">
+      <button class="btn p" id="btnSaveCfg" style="width:100%">Zapisz dane pojazdu</button>
+      <div class="mut" id="cfgSavedMsg" style="margin-top:6px"></div>
+    </div>
+
+    <div class="bld" id="bldFooter">v1.0.0 · 100% lokalne PWA</div>
+  </section>
+</main>
+
+<!-- Sliding Liquid Glass Bottom Bar -->
+<nav>
+  <div id="nv"></div>
+  <button class="on" data-t="0">Trasa</button>
+  <button data-t="1">Ewidencja</button>
+  <button data-t="2">Raport</button>
+</nav>
+
+<!-- MODAL: ODOMETER SCANNER (START / STOP) -->
+<div class="modal" id="scanModal">
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <b style="font-size:18px" id="scanTitle">Start trasy — odczyt licznika</b>
+      <button class="btn sm" id="scanClose">Zamknij</button>
+    </div>
+
+    <div class="gap">
+      <label class="btn p" style="flex:1;text-align:center;display:inline-block">
+        📷 Aparat / Galeria
+        <input type="file" id="photoInput" accept="image/*" hidden>
+      </label>
+      <button class="btn" id="btnDemoPhoto">🧪 Zdjęcie demo</button>
+    </div>
+
+    <div id="vfArea" style="display:none">
+      <div class="mut" style="margin-top:8px;font-size:12.5px">Przesuń zieloną ramkę na cyfry przebiegu (np. <b>71722</b>) i kliknij <b>Odczytaj</b>:</div>
+      <div id="vfWrap">
+        <canvas id="vfCanvas"></canvas>
+        <div id="vfBox" style="left:33%;top:74%;width:34%;height:14%">
+          <div id="vfHandle"></div>
+        </div>
+      </div>
+
+      <div class="gap" style="align-items:center;justify-content:space-between">
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer">
+          <input type="checkbox" id="chkInvert" checked style="width:18px;height:18px;margin:0">
+          <span>Ciemne zegary (odwróć)</span>
+        </label>
+        <button class="btn p sm" id="btnRunOcr">🔍 Odczytaj licznik</button>
+      </div>
+
+      <div class="strip-row">
+        <canvas id="cropPreview" width="180" height="44"></canvas>
+        <div class="mut" id="ocrStatus" style="font-size:12.5px;flex:1">Gotowy do odczytu</div>
+      </div>
+    </div>
+
+    <label class="mut">Stan licznika (km)</label>
+    <div class="km-row">
+      <button class="btn sm" type="button" data-step="-10">-10</button>
+      <button class="btn sm" type="button" data-step="-1">-1</button>
+      <input type="number" id="inKm" inputmode="numeric" placeholder="np. 71722">
+      <button class="btn sm" type="button" data-step="1">+1</button>
+      <button class="btn sm" type="button" data-step="10">+10</button>
+    </div>
+    <div class="mut" id="kmHint" style="margin:4px 0 8px;font-size:12.5px"></div>
+
+    <label class="mut">Data i godzina (z EXIF lub zegara)</label>
+    <input type="datetime-local" id="inDate">
+
+    <label class="mut">Lokalizacja (GPS / Moje miejsca)</label>
+    <div class="gap" style="align-items:center">
+      <input type="text" id="inLoc" placeholder="np. Biuro lub współrzędne GPS" style="flex:1;margin:0">
+      <button class="btn sm" id="btnRefreshLoc" title="Odśwież GPS">📍</button>
+      <button class="btn sm" id="btnQuickSavePlace" style="display:none">+ Zapisz</button>
+    </div>
+    <div class="mut" id="locHint" style="margin:4px 0 8px;font-size:12px"></div>
+
+    <div id="purposeWrap">
+      <label class="mut">Cel podróży służbowej</label>
+      <input type="text" id="inPurpose" placeholder="np. Spotkanie handlowe, odbiór towaru">
+      <div class="gap" id="purposeChips" style="margin-bottom:10px"></div>
+    </div>
+
+    <div class="mut" id="scanErr" style="color:var(--red);margin-bottom:8px"></div>
+    <button class="btn p" id="btnSaveScan" style="width:100%;padding:14px;font-size:16px">Zapisz odczyt</button>
+  </div>
+</div>
+
+<!-- MODAL: MANUAL / EDIT TRIP -->
+<div class="modal" id="editModal">
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <b style="font-size:18px" id="editTitle">Wpis w ewidencji</b>
+      <button class="btn sm" id="editClose">Anuluj</button>
+    </div>
+    <label class="mut">Data i godzina wyjazdu</label>
+    <input type="datetime-local" id="edStartTime">
+    <label class="mut">Data i godzina powrotu</label>
+    <input type="datetime-local" id="edEndTime">
+    <div class="gap">
+      <div style="flex:1">
+        <label class="mut">Licznik początkowy (km)</label>
+        <input type="number" id="edStartKm" inputmode="numeric">
+      </div>
+      <div style="flex:1">
+        <label class="mut">Licznik końcowy (km)</label>
+        <input type="number" id="edEndKm" inputmode="numeric">
+      </div>
+    </div>
+    <label class="mut">Trasa skąd (miejsce początkowe)</label>
+    <input type="text" id="edStartLoc" placeholder="np. Biuro">
+    <label class="mut">Trasa dokąd (miejsce docelowe)</label>
+    <input type="text" id="edEndLoc" placeholder="np. Klient Wrocław">
+    <label class="mut">Cel wyjazdu</label>
+    <input type="text" id="edPurpose" placeholder="np. Wizyta serwisowa">
+    <div class="mut" id="edErr" style="color:var(--red);margin-bottom:8px"></div>
+    <div class="gap">
+      <button class="btn p" id="btnSaveEdit" style="flex:2">Zapisz trasę</button>
+      <button class="btn d" id="btnDelEdit" style="flex:1;display:none">Usuń</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: PHOTO EVIDENCE VIEWER -->
+<div class="modal" id="photoModal">
+  <div class="card" style="text-align:center">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <b id="photoModalTitle">Zdjęcie licznika</b>
+      <button class="btn sm" id="photoModalClose">Zamknij</button>
+    </div>
+    <img id="photoModalImg" alt="Dowód licznika" style="width:100%;max-height:65dvh;object-fit:contain;border-radius:14px;background:#000">
+    <div class="mut" id="photoModalMeta" style="margin-top:8px"></div>
+  </div>
+</div>
+
+<!-- MODAL: OPTIONS / OFFLINE / BACKUP -->
+<div class="modal" id="optModal">
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <b style="font-size:18px">Opcje i kopie zapasowe</b>
+      <button class="btn sm" id="optClose">Zamknij</button>
+    </div>
+
+    <h2>Tryb 100% offline</h2>
+    <div class="card" style="margin-bottom:10px">
+      <div class="mut" id="offStatus">Sprawdzam pamięć offline…</div>
+      <div class="gap" style="margin-top:8px">
+        <button class="btn p" id="btnCacheAll">Zapisz apkę i OCR offline</button>
+        <button class="btn d" id="btnClearCache">Wyczyść cache</button>
+      </div>
+      <div class="mut" style="font-size:12.5px;margin-top:8px">Zapisuje pliki aplikacji, biblioteki PDF/Excel oraz silnik rozpoznawania cyfr OCR w pamięci iPhone'a.</div>
+    </div>
+
+    <h2>Kopia zapasowa (JSON)</h2>
+    <div class="card">
+      <label style="display:flex;align-items:center;gap:8px;font-size:13.5px;margin-bottom:8px">
+        <input type="checkbox" id="chkBackupPhotos" checked style="width:20px;height:20px;margin:0">
+        <span>Dołącz miniatury zdjęć liczników do kopii</span>
+      </label>
+      <div class="gap">
+        <button class="btn p" id="btnBackupJson" style="flex:1">Zapisz kopię (JSON)</button>
+        <button class="btn" id="btnRestoreJson" style="flex:1">Wczytaj kopię</button>
+      </div>
+      <input type="file" id="jsonFileInput" accept=".json,application/json" hidden>
+      <div class="mut" id="optMsg" style="margin-top:8px"></div>
+    </div>
+
+    <h2>Wersja aplikacji</h2>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <b id="verLabel">Wersja 1.0.0</b>
+        <button class="btn sm" id="btnCheckUpd">Sprawdź aktualizacje</button>
+      </div>
+      <div class="mut" id="updStatus" style="margin-top:6px;font-size:12.5px"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  var APP_BUILD = '1.0.0';
+  var SW_PREFIX = 'kilometrowka-pwa:';
+  var SW_CACHE = SW_PREFIX + APP_BUILD;
+
+  // Prevent iOS Safari pinch-to-zoom outside viewfinder
+  document.addEventListener('gesturestart', function(e){ e.preventDefault(); }, { passive: false });
+  document.addEventListener('gesturechange', function(e){ e.preventDefault(); }, { passive: false });
+  document.addEventListener('touchmove', function(e){ if(e.touches.length > 1) e.preventDefault(); }, { passive: false });
+
+  var $ = function(id){ return document.getElementById(id); };
+  var p2 = function(n){ return String(n).padStart(2, '0'); };
+
+  function toLocalInput(ts){
+    var d = new Date(ts || Date.now());
+    return d.getFullYear() + '-' + p2(d.getMonth()+1) + '-' + p2(d.getDate()) + 'T' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+  }
+  function fmtDateTime(ts){
+    if(!ts) return '—';
+    var d = new Date(ts);
+    return p2(d.getDate()) + '.' + p2(d.getMonth()+1) + '.' + d.getFullYear() + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+  }
+  function fmtDateOnly(ts){
+    var d = new Date(ts);
+    return d.getFullYear() + '-' + p2(d.getMonth()+1) + '-' + p2(d.getDate());
+  }
+  function monthKey(ts){
+    var d = new Date(ts);
+    return d.getFullYear() + '-' + p2(d.getMonth()+1);
+  }
+  function fmtKm(n){
+    return Math.round(Number(n) || 0).toLocaleString('pl-PL') + ' km';
+  }
+  function fmtMoney(n){
+    return (Number(n) || 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' zł';
+  }
+  function esc(s){
+    return String(s || '').replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+
+  // State in localStorage
+  var STATE = {
+    trips: [],
+    active: null,
+    places: [
+      { id: 'p_demo1', name: 'Biuro', lat: 50.4032, lng: 16.3911, radius: 250 }
+    ],
+    cfg: {
+      reg: 'DW 12345',
+      car: 'Pojazd służbowy (>900 cm³)',
+      driver: '',
+      rate: 1.15
+    }
+  };
+
+  try {
+    var saved = JSON.parse(localStorage.getItem('km_state_v1') || 'null');
+    if(saved && typeof saved === 'object'){
+      if(Array.isArray(saved.trips)) STATE.trips = saved.trips;
+      if(saved.active) STATE.active = saved.active;
+      if(Array.isArray(saved.places)) STATE.places = saved.places;
+      if(saved.cfg) STATE.cfg = Object.assign(STATE.cfg, saved.cfg);
+    }
+  } catch(e){}
+
+  function saveState(){
+    try { localStorage.setItem('km_state_v1', JSON.stringify(STATE)); } catch(e){}
+  }
+
+  // IndexedDB for photo evidence thumbnails
+  var dbPromise = null;
+  function getDB(){
+    if(dbPromise) return dbPromise;
+    dbPromise = new Promise(function(resolve, reject){
+      if(!window.indexedDB){ resolve(null); return; }
+      var req = indexedDB.open('KilometrowkaPhotosDB', 1);
+      req.onupgradeneeded = function(e){
+        var db = e.target.result;
+        if(!db.objectStoreNames.contains('photos')){
+          db.createObjectStore('photos', { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = function(e){ resolve(e.target.result); };
+      req.onerror = function(){ resolve(null); };
+    });
+    return dbPromise;
+  }
+
+  function savePhotoIDB(id, dataUrl){
+    return getDB().then(function(db){
+      if(!db || !dataUrl) return;
+      return new Promise(function(res){
+        var tx = db.transaction('photos', 'readwrite');
+        tx.objectStore('photos').put({ id: id, dataUrl: dataUrl, ts: Date.now() });
+        tx.oncomplete = function(){ res(); };
+        tx.onerror = function(){ res(); };
+      });
+    });
+  }
+
+  function getPhotoIDB(id){
+    if(!id) return Promise.resolve(null);
+    return getDB().then(function(db){
+      if(!db) return null;
+      return new Promise(function(res){
+        var tx = db.transaction('photos', 'readonly');
+        var req = tx.objectStore('photos').get(id);
+        req.onsuccess = function(){ res(req.result ? req.result.dataUrl : null); };
+        req.onerror = function(){ res(null); };
+      });
+    });
+  }
+
+  function deletePhotoIDB(id){
+    if(!id) return Promise.resolve();
+    return getDB().then(function(db){
+      if(!db) return;
+      return new Promise(function(res){
+        var tx = db.transaction('photos', 'readwrite');
+        tx.objectStore('photos').delete(id);
+        tx.oncomplete = function(){ res(); };
+        tx.onerror = function(){ res(); };
+      });
+    });
+  }
+
+  // Haversine distance in meters
+  function haversineMeters(lat1, lon1, lat2, lon2){
+    var R = 6371000;
+    var toRad = function(x){ return x * Math.PI / 180; };
+    var dLat = toRad(lat2 - lat1);
+    var dLon = toRad(lon2 - lon1);
+    var a = Math.sin(dLat/2)*Math.sin(dLat/2) +
+            Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)*Math.sin(dLon/2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function matchPlaceOffline(lat, lng){
+    if(typeof lat !== 'number' || typeof lng !== 'number' || isNaN(lat) || isNaN(lng)) return null;
+    var best = null;
+    var bestDist = Infinity;
+    STATE.places.forEach(function(pl){
+      var d = haversineMeters(lat, lng, Number(pl.lat), Number(pl.lng));
+      var rad = Number(pl.radius) || 250;
+      if(d <= rad && d < bestDist){
+        best = pl;
+        bestDist = d;
+      }
+    });
+    return best ? { place: best, dist: Math.round(bestDist) } : null;
+  }
+
+  // Navigation & Swipe
+  var curTab = 0;
+  function goTab(idx){
+    idx = Math.max(0, Math.min(2, idx));
+    curTab = idx;
+    var btns = document.querySelectorAll('nav button');
+    btns.forEach(function(b, i){ b.classList.toggle('on', i === idx); });
+    $('nv').style.transform = 'translateX(' + (idx * 100) + '%)';
+    ['v0','v1','v2'].forEach(function(vid, i){
+      $(vid).classList.toggle('on', i === idx);
+    });
+    if(idx === 1) renderHistory();
+    if(idx === 2) renderReport();
+  }
+  document.querySelectorAll('nav button').forEach(function(b){
+    b.onclick = function(){ goTab(Number(b.dataset.t)); };
+  });
+  $('vpill').onclick = function(){ goTab(2); };
+
+  // Swipe between tabs (disabled when modal is open or inside viewfinder)
+  var swX0 = null, swY0 = null;
+  document.addEventListener('touchstart', function(e){
+    if(e.touches.length !== 1) return;
+    if(document.querySelector('.modal.on') || e.target.closest('#vfWrap,input,select')) { swX0 = null; return; }
+    swX0 = e.touches[0].clientX;
+    swY0 = e.touches[0].clientY;
+  }, { passive: true });
+  document.addEventListener('touchend', function(e){
+    if(swX0 === null || !e.changedTouches.length) return;
+    var dx = e.changedTouches[0].clientX - swX0;
+    var dy = e.changedTouches[0].clientY - swY0;
+    swX0 = null;
+    if(Math.abs(dx) > 58 && Math.abs(dx) > Math.abs(dy) * 1.4){
+      if(dx < 0 && curTab < 2) goTab(curTab + 1);
+      else if(dx > 0 && curTab > 0) goTab(curTab - 1);
+    }
+  }, { passive: true });
+
+  // iOS install banner
+  var isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  if(!isStandalone && !localStorage.getItem('km_hide_install')){
+    $('install').hidden = false;
+  }
+  $('instClose').onclick = function(){
+    $('install').hidden = true;
+    localStorage.setItem('km_hide_install', '1');
+  };
+
+  // Render Top & Main View
+  function renderAll(){
+    var curM = monthKey(Date.now());
+    var monthTrips = STATE.trips.filter(function(t){ return monthKey(t.endTs || t.startTs) === curM; });
+    var mKm = monthTrips.reduce(function(acc, t){ return acc + Math.max(0, (t.endKm - t.startKm)); }, 0);
+    var rate = Number(STATE.cfg.rate) || 0;
+    var mCash = mKm * rate;
+
+    $('c1').innerHTML = '<b>' + Math.round(mKm).toLocaleString('pl-PL') + ' km</b><span>W miesiącu</span>';
+    $('c2').innerHTML = '<b>' + Math.round(mCash).toLocaleString('pl-PL') + ' zł</b><span>Zwrot</span>';
+    $('vpReg').textContent = STATE.cfg.reg || 'Pojazd służbowy';
+    $('vpSub').textContent = 'Stawka: ' + rate.toFixed(2).replace('.', ',') + ' zł/km';
+
+    if(STATE.active){
+      $('actLabel').textContent = 'Trasa w toku · Start: ' + fmtDateTime(STATE.active.startTs);
+      $('actVal').textContent = fmtKm(STATE.active.startKm);
+      $('actMeta').textContent = 'Miejsce startu: ' + (STATE.active.startLoc || 'Nie podano') + (STATE.active.purpose ? ' · Cel: ' + STATE.active.purpose : '');
+      $('btnMain').textContent = '🏁 Zakończ trasę (Stop)';
+      $('btnMain').classList.add('stop');
+      $('btnCancelAct').style.display = 'inline-block';
+      if(STATE.active.startPhotoId){
+        getPhotoIDB(STATE.active.startPhotoId).then(function(url){
+          if(url && STATE.active){
+            $('actThumb').src = url;
+            $('actThumbWrap').style.display = 'flex';
+            $('actCoord').textContent = STATE.active.startCoords ? ('GPS: ' + STATE.active.startCoords) : 'Zdjęcie licznika zapisane';
+          }
+        });
+      } else {
+        $('actThumbWrap').style.display = 'none';
+      }
+    } else {
+      var lastTrip = STATE.trips[0];
+      $('actLabel').textContent = lastTrip ? ('Ostatni stan licznika: ' + fmtKm(lastTrip.endKm)) : 'Brak aktywnej trasy';
+      $('actVal').textContent = 'Gotowy do jazdy';
+      $('actMeta').textContent = 'Zrób zdjęcie licznika przed ruszeniem, aby automatycznie zapisać przebieg, dzień i lokalizację.';
+      $('btnMain').textContent = '📷 Rozpocznij trasę (Start)';
+      $('btnMain').classList.remove('stop');
+      $('btnCancelAct').style.display = 'none';
+      $('actThumbWrap').style.display = 'none';
+    }
+
+    renderRecentList();
+    if(curTab === 1) renderHistory();
+    if(curTab === 2) renderReport();
+  }
+
+  function buildTripRowHTML(t){
+    var dist = Math.max(0, t.endKm - t.startKm);
+    var cash = dist * (Number(STATE.cfg.rate) || 0);
+    return '<div class="trip-item" data-tid="' + esc(t.id) + '">' +
+      '<div style="flex:1;min-width:0">' +
+        '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+          '<span class="badge">+' + fmtKm(dist) + '</span>' +
+          '<b style="font-size:14.5px">' + fmtMoney(cash) + '</b>' +
+          '<span class="mut" style="font-size:12px">' + fmtDateTime(t.startTs) + '</span>' +
+        '</div>' +
+        '<div style="font-weight:600;font-size:14px;margin-top:4px">' + esc(t.startLoc || 'Start') + ' → ' + esc(t.endLoc || 'Koniec') + '</div>' +
+        '<div class="mut" style="font-size:12.5px">Licznik: ' + t.startKm.toLocaleString('pl-PL') + ' → ' + t.endKm.toLocaleString('pl-PL') + ' km' + (t.purpose ? ' · ' + esc(t.purpose) : '') + '</div>' +
+      '</div>' +
+      '<div class="thumbs" id="th_' + esc(t.id) + '"></div>' +
+    '</div>';
+  }
+
+  function hydrateTripThumbs(trips){
+    trips.forEach(function(t){
+      var box = $('th_' + t.id);
+      if(!box) return;
+      [t.startPhotoId, t.endPhotoId].forEach(function(pid, idx){
+        if(!pid) return;
+        getPhotoIDB(pid).then(function(url){
+          if(!url || !box) return;
+          var img = document.createElement('img');
+          img.src = url;
+          img.alt = idx === 0 ? 'Start' : 'Koniec';
+          img.onclick = function(e){
+            e.stopPropagation();
+            $('photoModalTitle').textContent = (idx === 0 ? 'Licznik początkowy: ' + fmtKm(t.startKm) : 'Licznik końcowy: ' + fmtKm(t.endKm));
+            $('photoModalImg').src = url;
+            $('photoModalMeta').textContent = fmtDateTime(idx === 0 ? t.startTs : t.endTs) + ' · ' + (idx === 0 ? t.startLoc : t.endLoc);
+            $('photoModal').classList.add('on');
+          };
+          box.appendChild(img);
+        });
+      });
+    });
+  }
+
+  function renderRecentList(){
+    var recent = STATE.trips.slice(0, 5);
+    if(!recent.length){
+      $('recentList').innerHTML = '<div class="mut">Brak zapisanych tras. Kliknij zielony przycisk powyżej, aby zeskanować licznik.</div>';
+      return;
+    }
+    $('recentList').innerHTML = recent.map(buildTripRowHTML).join('');
+    hydrateTripThumbs(recent);
+    $('recentList').querySelectorAll('.trip-item').forEach(function(el){
+      el.onclick = function(){ openEditModal(el.dataset.tid); };
+    });
+  }
+
+  // History Tab
+  $('fltMonth').value = monthKey(Date.now());
+  $('fltMonth').onchange = renderHistory;
+  $('btnAllMonths').onclick = function(){ $('fltMonth').value = ''; renderHistory(); };
+  $('btnAddHist').onclick = function(){ openEditModal(null); };
+  $('btnQuickManual').onclick = function(){ openEditModal(null); };
+
+  function renderHistory(){
+    var flt = $('fltMonth').value;
+    var list = STATE.trips.slice().sort(function(a,b){ return (b.startTs || 0) - (a.startTs || 0); });
+    if(flt) list = list.filter(function(t){ return monthKey(t.endTs || t.startTs) === flt; });
+
+    if(!list.length){
+      $('histContainer').innerHTML = '<div class="card mut">Brak tras w wybranym okresie.</div>';
+      return;
+    }
+    var groups = {};
+    list.forEach(function(t){
+      var mk = monthKey(t.endTs || t.startTs);
+      if(!groups[mk]) groups[mk] = [];
+      groups[mk].push(t);
+    });
+
+    var html = '';
+    Object.keys(groups).sort().reverse().forEach(function(mk){
+      var arr = groups[mk];
+      var sumKm = arr.reduce(function(s, x){ return s + Math.max(0, x.endKm - x.startKm); }, 0);
+      html += '<div style="display:flex;justify-content:space-between;align-items:center;margin:12px 4px 6px">' +
+        '<b>' + mk + '</b><span class="mut">' + arr.length + ' tras · <b>' + fmtKm(sumKm) + '</b></span></div>';
+      html += '<div class="card">' + arr.map(buildTripRowHTML).join('') + '</div>';
+    });
+    $('histContainer').innerHTML = html;
+    hydrateTripThumbs(list);
+    $('histContainer').querySelectorAll('.trip-item').forEach(function(el){
+      el.onclick = function(){ openEditModal(el.dataset.tid); };
+    });
+  }
+
+  // =========================================================
+  // ODOMETER PHOTO SCANNER + VIEWFINDER + LOCAL OCR + EXIF/GPS
+  // =========================================================
+  var scanMode = 'start'; // 'start' | 'stop'
+  var currentSourceCanvas = null; // full scaled photo
+  var currentThumbDataUrl = null;
+  var currentCoords = null; // { lat, lng }
+  var tesseractWorker = null;
+
+  function openScanModal(mode){
+    scanMode = mode;
+    $('scanTitle').textContent = mode === 'start' ? 'Start trasy — odczyt licznika' : 'Koniec trasy — odczyt licznika';
+    $('scanErr').textContent = '';
+    $('vfArea').style.display = 'none';
+    $('photoInput').value = '';
+    currentSourceCanvas = null;
+    currentThumbDataUrl = null;
+    currentCoords = null;
+    $('btnQuickSavePlace').style.display = 'none';
+    $('locHint').textContent = '';
+
+    var defaultKm = '';
+    if(mode === 'stop' && STATE.active){
+      defaultKm = STATE.active.startKm;
+      $('kmHint').textContent = 'Stan początkowy tej trasy: ' + fmtKm(STATE.active.startKm);
+    } else if(STATE.trips.length){
+      defaultKm = STATE.trips[0].endKm;
+      $('kmHint').textContent = 'Ostatni zapisany stan licznika: ' + fmtKm(STATE.trips[0].endKm);
+    } else {
+      $('kmHint').textContent = 'Zrób zdjęcie zegarów lub wpisz aktualny przebieg ręcznie.';
+    }
+    $('inKm').value = defaultKm;
+    $('inDate').value = toLocalInput(Date.now());
+    $('inLoc').value = '';
+    $('inPurpose').value = (mode === 'stop' && STATE.active && STATE.active.purpose) ? STATE.active.purpose : '';
+
+    // Purpose quick chips
+    var purposes = [];
+    STATE.trips.forEach(function(t){
+      if(t.purpose && purposes.indexOf(t.purpose) === -1 && purposes.length < 4) purposes.push(t.purpose);
+    });
+    if(!purposes.length) purposes = ['Spotkanie z klientem', 'Odbiór towaru', 'Wyjazd służbowy'];
+    $('purposeChips').innerHTML = purposes.map(function(p){
+      return '<span class="chip" data-p="' + esc(p) + '">' + esc(p) + '</span>';
+    }).join('');
+    $('purposeChips').querySelectorAll('.chip').forEach(function(ch){
+      ch.onclick = function(){ $('inPurpose').value = ch.dataset.p; };
+    });
+
+    $('scanModal').classList.add('on');
+    fetchDeviceGps();
+  }
+
+  $('btnMain').onclick = function(){
+    openScanModal(STATE.active ? 'stop' : 'start');
+  };
+  $('scanClose').onclick = function(){ $('scanModal').classList.remove('on'); };
+
+  $('btnCancelAct').onclick = function(){
+    if(!STATE.active) return;
+    if(confirm('Anulować bieżącą niezakończoną trasę?')){
+      if(STATE.active.startPhotoId) deletePhotoIDB(STATE.active.startPhotoId);
+      STATE.active = null;
+      saveState();
+      renderAll();
+    }
+  };
+
+  // +/- step buttons for km
+  document.querySelectorAll('[data-step]').forEach(function(btn){
+    btn.onclick = function(){
+      var cur = parseInt($('inKm').value, 10) || 0;
+      $('inKm').value = Math.max(0, cur + parseInt(btn.dataset.step, 10));
+    };
+  });
+
+  function applyCoordsToLocation(lat, lng, sourceLabel){
+    currentCoords = { lat: lat, lng: lng };
+    var match = matchPlaceOffline(lat, lng);
+    var coordStr = lat.toFixed(5) + ', ' + lng.toFixed(5);
+    if(match){
+      $('inLoc').value = match.place.name;
+      $('locHint').textContent = 'Dopasowano miejsce „' + match.place.name + '” (' + match.dist + ' m · ' + sourceLabel + ')';
+      $('btnQuickSavePlace').style.display = 'none';
+    } else {
+      if(!$('inLoc').value || /^[0-9.\-,\s]+$/.test($('inLoc').value)){
+        $('inLoc').value = coordStr;
+      }
+      $('locHint').textContent = 'Współrzędne (' + sourceLabel + '): ' + coordStr;
+      $('btnQuickSavePlace').style.display = 'inline-block';
+    }
+  }
+
+  function fetchDeviceGps(){
+    if(!navigator.geolocation){
+      $('locHint').textContent = 'GPS niedostępny w tej przeglądarce.';
+      return;
+    }
+    $('locHint').textContent = 'Pobieram lokalizację GPS z iPhone’a…';
+    navigator.geolocation.getCurrentPosition(function(pos){
+      applyCoordsToLocation(pos.coords.latitude, pos.coords.longitude, 'GPS urządzenia');
+    }, function(){
+      if(!currentCoords) $('locHint').textContent = 'Brak dostępu do GPS — wpisz miejsce ręcznie lub wybierz z listy.';
+    }, { enableHighAccuracy: true, timeout: 7000, maximumAge: 30000 });
+  }
+
+  $('btnRefreshLoc').onclick = fetchDeviceGps;
+
+  $('btnQuickSavePlace').onclick = function(){
+    if(!currentCoords) return;
+    var name = prompt('Podaj nazwę dla tego miejsca (np. Klient, Biuro, Dom):');
+    if(!name || !name.trim()) return;
+    STATE.places.push({
+      id: 'pl_' + Date.now(),
+      name: name.trim(),
+      lat: Number(currentCoords.lat.toFixed(6)),
+      lng: Number(currentCoords.lng.toFixed(6)),
+      radius: 250
+    });
+    saveState();
+    $('inLoc').value = name.trim();
+    $('btnQuickSavePlace').style.display = 'none';
+    $('locHint').textContent = 'Zapisano w Moich miejscach: ' + name.trim();
+    renderPlaces();
+  };
+
+  // Load image file (EXIF + Canvas + Thumbnail)
+  $('photoInput').onchange = async function(e){
+    var file = e.target.files && e.target.files[0];
+    if(!file) return;
+    $('ocrStatus').textContent = 'Wczytuję zdjęcie i metadane EXIF…';
+
+    // 1. Parse EXIF locally (DateTimeOriginal + GPS)
+    if(window.exifr){
+      try {
+        var exifData = await window.exifr.parse(file, ['DateTimeOriginal', 'CreateDate', 'latitude', 'longitude']);
+        if(exifData){
+          var dt = exifData.DateTimeOriginal || exifData.CreateDate;
+          if(dt instanceof Date && !isNaN(dt.getTime())){
+            $('inDate').value = toLocalInput(dt.getTime());
+          }
+          if(typeof exifData.latitude === 'number' && typeof exifData.longitude === 'number'){
+            applyCoordsToLocation(exifData.latitude, exifData.longitude, 'EXIF zdjęcia');
+          }
+        }
+      } catch(err){}
+    }
+
+    // 2. Draw image to canvas
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function(){
+      URL.revokeObjectURL(url);
+      loadImageIntoViewfinder(img);
+    };
+    img.onerror = function(){
+      URL.revokeObjectURL(url);
+      $('scanErr').textContent = 'Nie udało się otworzyć obrazu. Jeśli używasz formatu HEIC poza Safari, wybierz JPG/PNG.';
+    };
+    img.src = url;
+  };
+
+  // Demo Škoda digital cockpit generator (71722 km)
+  $('btnDemoPhoto').onclick = function(){
+    var c = document.createElement('canvas');
+    c.width = 960;
+    c.height = 540;
+    var ctx = c.getContext('2d');
+    ctx.fillStyle = '#0d1324';
+    ctx.fillRect(0, 0, 960, 540);
+    // Cockpit frame
+    ctx.strokeStyle = '#253559';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(30, 30, 900, 480);
+    // Dials
+    ctx.beginPath(); ctx.arc(230, 270, 150, 0, Math.PI*2); ctx.strokeStyle = '#3b6cb7'; ctx.lineWidth = 8; ctx.stroke();
+    ctx.beginPath(); ctx.arc(730, 270, 150, 0, Math.PI*2); ctx.stroke();
+    // Distractor numbers (time, speed, range, trip)
+    ctx.fillStyle = '#e5eefc';
+    ctx.font = 'bold 24px -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('15:56', 440, 82);
+    ctx.fillText('Od uruchomienia', 480, 145);
+    ctx.fillText('0 km', 480, 195);
+    ctx.fillText('990 km', 730, 290);
+    ctx.font = 'bold 34px -apple-system, sans-serif';
+    ctx.fillText('64', 730, 385);
+    // Main total odometer at bottom center
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 30px monospace';
+    ctx.fillText('71722 km', 515, 432);
+
+    var img = new Image();
+    img.onload = function(){ loadImageIntoViewfinder(img); };
+    img.src = c.toDataURL('image/png');
+  };
+
+  function loadImageIntoViewfinder(img){
+    var maxW = 1100;
+    var scale = Math.min(1, maxW / img.width);
+    var w = Math.round(img.width * scale);
+    var h = Math.round(img.height * scale);
+
+    var srcC = document.createElement('canvas');
+    srcC.width = w;
+    srcC.height = h;
+    srcC.getContext('2d').drawImage(img, 0, 0, w, h);
+    currentSourceCanvas = srcC;
+
+    // Create compressed thumbnail for IndexedDB storage
+    var tScale = Math.min(1, 480 / img.width);
+    var thC = document.createElement('canvas');
+    thC.width = Math.round(img.width * tScale);
+    thC.height = Math.round(img.height * tScale);
+    thC.getContext('2d').drawImage(img, 0, 0, thC.width, thC.height);
+    currentThumbDataUrl = thC.toDataURL('image/jpeg', 0.72);
+
+    var vfC = $('vfCanvas');
+    vfC.width = w;
+    vfC.height = h;
+    vfC.getContext('2d').drawImage(srcC, 0, 0);
+
+    $('vfArea').style.display = 'block';
+    updateCropPreview();
+    runOcrOnSelection();
+  }
+
+  // Draggable & Resizable Viewfinder Box
+  (function initViewfinderGestures(){
+    var wrap = $('vfWrap');
+    var box = $('vfBox');
+    var handle = $('vfHandle');
+    var mode = null; // 'move' | 'resize'
+    var startX = 0, startY = 0, origL = 0, origT = 0, origW = 0, origH = 0;
+
+    function getPt(e){
+      var t = e.touches ? e.touches[0] : e;
+      return { x: t.clientX, y: t.clientY };
+    }
+
+    function onStart(e, m){
+      e.stopPropagation();
+      e.preventDefault();
+      mode = m;
+      var pt = getPt(e);
+      startX = pt.x;
+      startY = pt.y;
+      origL = box.offsetLeft;
+      origT = box.offsetTop;
+      origW = box.offsetWidth;
+      origH = box.offsetHeight;
+    }
+
+    function onMove(e){
+      if(!mode) return;
+      e.preventDefault();
+      var pt = getPt(e);
+      var dx = pt.x - startX;
+      var dy = pt.y - startY;
+      var maxW = wrap.clientWidth;
+      var maxH = wrap.clientHeight;
+      if(!maxW || !maxH) return;
+
+      if(mode === 'move'){
+        var nl = Math.max(0, Math.min(maxW - origW, origL + dx));
+        var nt = Math.max(0, Math.min(maxH - origH, origT + dy));
+        box.style.left = (nl / maxW * 100).toFixed(2) + '%';
+        box.style.top = (nt / maxH * 100).toFixed(2) + '%';
+      } else if(mode === 'resize'){
+        var nw = Math.max(48, Math.min(maxW - origL, origW + dx));
+        var nh = Math.max(24, Math.min(maxH - origT, origH + dy));
+        box.style.width = (nw / maxW * 100).toFixed(2) + '%';
+        box.style.height = (nh / maxH * 100).toFixed(2) + '%';
+      }
+      updateCropPreview();
+    }
+
+    function onEnd(){
+      if(!mode) return;
+      mode = null;
+      runOcrOnSelection();
+    }
+
+    box.addEventListener('mousedown', function(e){ if(e.target !== handle) onStart(e, 'move'); });
+    box.addEventListener('touchstart', function(e){ if(e.target !== handle) onStart(e, 'move'); }, { passive: false });
+    handle.addEventListener('mousedown', function(e){ onStart(e, 'resize'); });
+    handle.addEventListener('touchstart', function(e){ onStart(e, 'resize'); }, { passive: false });
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('touchmove', onMove, { passive: false });
+    window.addEventListener('mouseup', onEnd);
+    window.addEventListener('touchend', onEnd);
+  })();
+
+  $('chkInvert').onchange = function(){
+    updateCropPreview();
+    runOcrOnSelection();
+  };
+  $('btnRunOcr').onclick = runOcrOnSelection;
+
+  function buildPreprocessedCrop(){
+    if(!currentSourceCanvas) return null;
+    var wrap = $('vfWrap');
+    var box = $('vfBox');
+    var rx = box.offsetLeft / Math.max(1, wrap.clientWidth);
+    var ry = box.offsetTop / Math.max(1, wrap.clientHeight);
+    var rw = box.offsetWidth / Math.max(1, wrap.clientWidth);
+    var rh = box.offsetHeight / Math.max(1, wrap.clientHeight);
+
+    var sx = Math.max(0, Math.round(rx * currentSourceCanvas.width));
+    var sy = Math.max(0, Math.round(ry * currentSourceCanvas.height));
+    var sw = Math.max(10, Math.round(rw * currentSourceCanvas.width));
+    var sh = Math.max(10, Math.round(rh * currentSourceCanvas.height));
+
+    // Upscale cropped region 2.5x for cleaner OCR on digital segments
+    var scale = 2.5;
+    var outC = document.createElement('canvas');
+    outC.width = Math.round(sw * scale);
+    outC.height = Math.round(sh * scale);
+    var ctx = outC.getContext('2d');
+    ctx.drawImage(currentSourceCanvas, sx, sy, sw, sh, 0, 0, outC.width, outC.height);
+
+    var imgData = ctx.getImageData(0, 0, outC.width, outC.height);
+    var d = imgData.data;
+    var invert = $('chkInvert').checked;
+
+    // Compute luminance & Otsu-like dynamic threshold
+    var hist = new Array(256).fill(0);
+    var lum = new Uint8Array(outC.width * outC.height);
+    for(var i = 0, p = 0; i < d.length; i += 4, p++){
+      var g = Math.round(0.299 * d[i] + 0.587 * d[i+1] + 0.114 * d[i+2]);
+      if(invert) g = 255 - g;
+      lum[p] = g;
+      hist[g]++;
+    }
+    var total = lum.length;
+    var sum = 0;
+    for(var t = 0; t < 256; t++) sum += t * hist[t];
+    var sumB = 0, wB = 0, maxVar = 0, thresh = 140;
+    for(var t2 = 0; t2 < 256; t2++){
+      wB += hist[t2];
+      if(!wB) continue;
+      var wF = total - wB;
+      if(!wF) break;
+      sumB += t2 * hist[t2];
+      var mB = sumB / wB;
+      var mF = (sum - sumB) / wF;
+      var v = wB * wF * (mB - mF) * (mB - mF);
+      if(v > maxVar){ maxVar = v; thresh = t2; }
+    }
+
+    for(var j = 0, q = 0; j < d.length; j += 4, q++){
+      var val = lum[q] > thresh ? 255 : 0;
+      d[j] = d[j+1] = d[j+2] = val;
+      d[j+3] = 255;
+    }
+    ctx.putImageData(imgData, 0, 0);
+    return outC;
+  }
+
+  function updateCropPreview(){
+    var c = buildPreprocessedCrop();
+    if(!c) return;
+    var prev = $('cropPreview');
+    prev.width = c.width;
+    prev.height = c.height;
+    prev.getContext('2d').drawImage(c, 0, 0);
+  }
+
+  var ocrRunning = false;
+  async function runOcrOnSelection(){
+    var c = buildPreprocessedCrop();
+    if(!c) return;
+    if(!window.Tesseract){
+      $('ocrStatus').textContent = 'Brak biblioteki OCR (wpisz licznik ręcznie lub włącz internet raz, by zapisać offline).';
+      return;
+    }
+    if(ocrRunning) return;
+    ocrRunning = true;
+    $('ocrStatus').textContent = 'Rozpoznaję cyfry lokalnie (OCR)…';
+    try {
+      if(!tesseractWorker){
+        tesseractWorker = await window.Tesseract.createWorker('eng');
+        await tesseractWorker.setParameters({
+          tessedit_char_whitelist: '0123456789'
+        });
+      }
+      var res = await tesseractWorker.recognize(c);
+      var raw = (res && res.data && res.data.text) ? res.data.text : '';
+      var digits = raw.replace(/\D+/g, '');
+      if(digits.length >= 2 && digits.length <= 7){
+        $('inKm').value = parseInt(digits, 10);
+        $('ocrStatus').textContent = 'Odczytano: ' + parseInt(digits, 10).toLocaleString('pl-PL') + ' km (sprawdź i popraw w razie potrzeby)';
+      } else if(digits.length > 7){
+        var trimmed = digits.slice(0, 6);
+        $('inKm').value = parseInt(trimmed, 10);
+        $('ocrStatus').textContent = 'Wykryto ciąg cyfr: ' + trimmed + ' — zweryfikuj wartość.';
+      } else {
+        $('ocrStatus').textContent = 'Nie wykryto wyraźnych cyfr — przesuń zieloną ramkę bliżej liczb lub wpisz ręcznie.';
+      }
+    } catch(err){
+      $('ocrStatus').textContent = 'Błąd lokalnego OCR — wpisz przebieg ręcznie.';
+    } finally {
+      ocrRunning = false;
+    }
+  }
+
+  // Save Start or Stop reading
+  $('btnSaveScan').onclick = async function(){
+    var km = parseInt($('inKm').value, 10);
+    if(isNaN(km) || km < 0){
+      $('scanErr').textContent = 'Podaj prawidłowy stan licznika (km).';
+      return;
+    }
+    var ts = new Date($('inDate').value).getTime() || Date.now();
+    var loc = $('inLoc').value.trim() || 'Nie podano';
+    var purpose = $('inPurpose').value.trim();
+    var coordText = currentCoords ? (currentCoords.lat.toFixed(5) + ', ' + currentCoords.lng.toFixed(5)) : '';
+
+    var photoId = null;
+    if(currentThumbDataUrl){
+      photoId = 'ph_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      await savePhotoIDB(photoId, currentThumbDataUrl);
+    }
+
+    if(scanMode === 'start'){
+      STATE.active = {
+        startKm: km,
+        startTs: ts,
+        startLoc: loc,
+        startCoords: coordText,
+        startPhotoId: photoId,
+        purpose: purpose
+      };
+    } else if(scanMode === 'stop' && STATE.active){
+      if(km < STATE.active.startKm){
+        $('scanErr').textContent = 'Licznik końcowy (' + km + ' km) nie może być mniejszy niż początkowy (' + STATE.active.startKm + ' km).';
+        return;
+      }
+      var trip = {
+        id: 'tr_' + Date.now(),
+        startKm: STATE.active.startKm,
+        endKm: km,
+        startTs: STATE.active.startTs,
+        endTs: ts,
+        startLoc: STATE.active.startLoc,
+        endLoc: loc,
+        purpose: purpose || STATE.active.purpose || 'Wyjazd służbowy',
+        startPhotoId: STATE.active.startPhotoId || null,
+        endPhotoId: photoId
+      };
+      STATE.trips.unshift(trip);
+      STATE.active = null;
+    }
+
+    saveState();
+    $('scanModal').classList.remove('on');
+    renderAll();
+  };
+
+  // =========================================================
+  // MANUAL / EDIT TRIP MODAL
+  // =========================================================
+  var editingTripId = null;
+  function openEditModal(tid){
+    editingTripId = tid;
+    $('edErr').textContent = '';
+    if(tid){
+      var t = STATE.trips.find(function(x){ return x.id === tid; });
+      if(!t) return;
+      $('editTitle').textContent = 'Edycja trasy';
+      $('edStartTime').value = toLocalInput(t.startTs);
+      $('edEndTime').value = toLocalInput(t.endTs || t.startTs);
+      $('edStartKm').value = t.startKm;
+      $('edEndKm').value = t.endKm;
+      $('edStartLoc').value = t.startLoc || '';
+      $('edEndLoc').value = t.endLoc || '';
+      $('edPurpose').value = t.purpose || '';
+      $('btnDelEdit').style.display = 'inline-block';
+    } else {
+      $('editTitle').textContent = 'Nowa trasa ręcznie';
+      var lastKm = STATE.trips.length ? STATE.trips[0].endKm : 0;
+      $('edStartTime').value = toLocalInput(Date.now() - 3600000);
+      $('edEndTime').value = toLocalInput(Date.now());
+      $('edStartKm').value = lastKm || '';
+      $('edEndKm').value = '';
+      $('edStartLoc').value = STATE.places[0] ? STATE.places[0].name : '';
+      $('edEndLoc').value = '';
+      $('edPurpose').value = 'Wyjazd służbowy';
+      $('btnDelEdit').style.display = 'none';
+    }
+    $('editModal').classList.add('on');
+  }
+
+  $('editClose').onclick = function(){ $('editModal').classList.remove('on'); };
+
+  $('btnSaveEdit').onclick = function(){
+    var sKm = parseInt($('edStartKm').value, 10);
+    var eKm = parseInt($('edEndKm').value, 10);
+    if(isNaN(sKm) || isNaN(eKm) || eKm < sKm){
+      $('edErr').textContent = 'Licznik końcowy musi być większy lub równy początkowemu.';
+      return;
+    }
+    var sTs = new Date($('edStartTime').value).getTime() || Date.now();
+    var eTs = new Date($('edEndTime').value).getTime() || sTs;
+    var sLoc = $('edStartLoc').value.trim() || 'Nie podano';
+    var eLoc = $('edEndLoc').value.trim() || 'Nie podano';
+    var purp = $('edPurpose').value.trim() || 'Wyjazd służbowy';
+
+    if(editingTripId){
+      var idx = STATE.trips.findIndex(function(x){ return x.id === editingTripId; });
+      if(idx !== -1){
+        STATE.trips[idx] = Object.assign(STATE.trips[idx], {
+          startKm: sKm, endKm: eKm, startTs: sTs, endTs: eTs,
+          startLoc: sLoc, endLoc: eLoc, purpose: purp
+        });
+      }
+    } else {
+      STATE.trips.unshift({
+        id: 'tr_' + Date.now(),
+        startKm: sKm, endKm: eKm, startTs: sTs, endTs: eTs,
+        startLoc: sLoc, endLoc: eLoc, purpose: purp,
+        startPhotoId: null, endPhotoId: null
+      });
+    }
+    saveState();
+    $('editModal').classList.remove('on');
+    renderAll();
+  };
+
+  $('btnDelEdit').onclick = function(){
+    if(!editingTripId) return;
+    if(!confirm('Usunąć ten przejazd z ewidencji?')) return;
+    var idx = STATE.trips.findIndex(function(x){ return x.id === editingTripId; });
+    if(idx !== -1){
+      var tr = STATE.trips[idx];
+      if(tr.startPhotoId) deletePhotoIDB(tr.startPhotoId);
+      if(tr.endPhotoId) deletePhotoIDB(tr.endPhotoId);
+      STATE.trips.splice(idx, 1);
+      saveState();
+    }
+    $('editModal').classList.remove('on');
+    renderAll();
+  };
+
+  $('photoModalClose').onclick = function(){ $('photoModal').classList.remove('on'); };
+
+  // =========================================================
+  // REPORT, PLACES, CONFIG & EXPORTS (PDF, XLSX, CSV)
+  // =========================================================
+  $('repMonth').value = monthKey(Date.now());
+  $('repMonth').onchange = renderReport;
+
+  function renderReport(){
+    var mk = $('repMonth').value || monthKey(Date.now());
+    var list = STATE.trips
+      .filter(function(t){ return monthKey(t.endTs || t.startTs) === mk; })
+      .sort(function(a,b){ return (a.startTs || 0) - (b.startTs || 0); });
+    var sumKm = list.reduce(function(s, t){ return s + Math.max(0, t.endKm - t.startKm); }, 0);
+    var rate = Number(STATE.cfg.rate) || 0;
+    $('repKm').textContent = fmtKm(sumKm);
+    $('repDetails').textContent = list.length + ' przejazdów · Kwota: ' + fmtMoney(sumKm * rate);
+
+    $('cfgReg').value = STATE.cfg.reg || '';
+    $('cfgCar').value = STATE.cfg.car || '';
+    $('cfgDriver').value = STATE.cfg.driver || '';
+    $('cfgRate').value = STATE.cfg.rate;
+    renderPlaces();
+  }
+
+  function renderPlaces(){
+    if(!STATE.places.length){
+      $('placesList').innerHTML = '<div class="mut">Brak zapisanych miejsc.</div>';
+      return;
+    }
+    $('placesList').innerHTML = STATE.places.map(function(pl){
+      return '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid var(--bd)">' +
+        '<div><b>' + esc(pl.name) + '</b><div class="mut" style="font-size:12px">' + Number(pl.lat).toFixed(5) + ', ' + Number(pl.lng).toFixed(5) + ' (promień ' + (pl.radius || 250) + ' m)</div></div>' +
+        '<button class="btn d sm" data-delpl="' + esc(pl.id) + '">Usuń</button>' +
+      '</div>';
+    }).join('');
+    $('placesList').querySelectorAll('[data-delpl]').forEach(function(b){
+      b.onclick = function(){
+        STATE.places = STATE.places.filter(function(p){ return p.id !== b.dataset.delpl; });
+        saveState();
+        renderPlaces();
+      };
+    });
+  }
+
+  $('btnGetGps').onclick = function(){
+    if(!navigator.geolocation){ alert('GPS niedostępny'); return; }
+    navigator.geolocation.getCurrentPosition(function(pos){
+      $('plLat').value = pos.coords.latitude.toFixed(6);
+      $('plLng').value = pos.coords.longitude.toFixed(6);
+    }, function(){
+      alert('Nie udało się pobrać pozycji GPS.');
+    }, { enableHighAccuracy: true, timeout: 7000 });
+  };
+
+  $('btnAddPlace').onclick = function(){
+    var name = $('plName').value.trim();
+    var lat = parseFloat($('plLat').value);
+    var lng = parseFloat($('plLng').value);
+    if(!name || isNaN(lat) || isNaN(lng)){
+      alert('Podaj nazwę oraz współrzędne (Lat, Lng) miejsca.');
+      return;
+    }
+    STATE.places.push({ id: 'pl_' + Date.now(), name: name, lat: lat, lng: lng, radius: 250 });
+    $('plName').value = '';
+    $('plLat').value = '';
+    $('plLng').value = '';
+    saveState();
+    renderPlaces();
+  };
+
+  $('btnSaveCfg').onclick = function(){
+    STATE.cfg.reg = $('cfgReg').value.trim();
+    STATE.cfg.car = $('cfgCar').value.trim();
+    STATE.cfg.driver = $('cfgDriver').value.trim();
+    STATE.cfg.rate = parseFloat($('cfgRate').value) || 0;
+    saveState();
+    renderAll();
+    $('cfgSavedMsg').textContent = 'Zapisano dane pojazdu.';
+    setTimeout(function(){ $('cfgSavedMsg').textContent = ''; }, 2500);
+  };
+
+  function downloadBlob(blob, filename){
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1500);
+  }
+
+  function stripPl(s){
+    var map = {'ą':'a','ć':'c','ę':'e','ł':'l','ń':'n','ó':'o','ś':'s','ź':'z','ż':'z','Ą':'A','Ć':'C','Ę':'E','Ł':'L','Ń':'N','Ó':'O','Ś':'S','Ź':'Z','Ż':'Z'};
+    return String(s || '').replace(/[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/g, function(ch){ return map[ch] || ch; });
+  }
+
+  $('expCsv').onclick = function(){
+    var mk = $('repMonth').value || monthKey(Date.now());
+    var list = STATE.trips
+      .filter(function(t){ return monthKey(t.endTs || t.startTs) === mk; })
+      .sort(function(a,b){ return (a.startTs || 0) - (b.startTs || 0); });
+    var rate = Number(STATE.cfg.rate) || 0;
+    var rows = [['Lp','Data wyjazdu','Trasa skad-dokad','Cel wyjazdu','Licznik poczatkowy','Licznik koncowy','Liczba km','Stawka zl/km','Kwota zl']];
+    list.forEach(function(t, i){
+      var dist = Math.max(0, t.endKm - t.startKm);
+      rows.push([
+        i + 1,
+        fmtDateTime(t.startTs),
+        (t.startLoc || '') + ' - ' + (t.endLoc || ''),
+        t.purpose || '',
+        t.startKm,
+        t.endKm,
+        dist,
+        rate.toFixed(2),
+        (dist * rate).toFixed(2)
+      ]);
+    });
+    var csv = '\uFEFF' + rows.map(function(r){
+      return r.map(function(v){ return '"' + String(v).replace(/"/g, '""') + '"'; }).join(';');
+    }).join('\n');
+    downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'ewidencja-przebiegu-' + mk + '.csv');
+  };
+
+  $('expXlsx').onclick = function(){
+    if(!window.XLSX){ alert('Biblioteka Excel nie jest jeszcze załadowana.'); return; }
+    var mk = $('repMonth').value || monthKey(Date.now());
+    var list = STATE.trips
+      .filter(function(t){ return monthKey(t.endTs || t.startTs) === mk; })
+      .sort(function(a,b){ return (a.startTs || 0) - (b.startTs || 0); });
+    var rate = Number(STATE.cfg.rate) || 0;
+
+    var wsData = [
+      ['EWIDENCJA PRZEBIEGU POJAZDU — ' + mk],
+      ['Nr rejestracyjny:', STATE.cfg.reg || '', 'Pojazd:', STATE.cfg.car || '', 'Kierowca:', STATE.cfg.driver || ''],
+      [],
+      ['Lp.', 'Data i godzina', 'Trasa (skąd – dokąd)', 'Cel wyjazdu', 'Licznik start (km)', 'Licznik koniec (km)', 'Dystans (km)', 'Stawka (zł/km)', 'Kwota (zł)']
+    ];
+    var totalKm = 0;
+    list.forEach(function(t, i){
+      var dist = Math.max(0, t.endKm - t.startKm);
+      totalKm += dist;
+      wsData.push([i+1, fmtDateTime(t.startTs), (t.startLoc||'') + ' → ' + (t.endLoc||''), t.purpose||'', t.startKm, t.endKm, dist, rate, Number((dist*rate).toFixed(2))]);
+    });
+    wsData.push(['', '', '', 'RAZEM:', '', '', totalKm, rate, Number((totalKm*rate).toFixed(2))]);
+
+    var wb = window.XLSX.utils.book_new();
+    var ws = window.XLSX.utils.aoa_to_sheet(wsData);
+    window.XLSX.utils.book_append_sheet(wb, ws, 'Ewidencja');
+
+    var plRows = [['Nazwa', 'Szerokość (Lat)', 'Długość (Lng)', 'Promień (m)']];
+    STATE.places.forEach(function(p){ plRows.push([p.name, p.lat, p.lng, p.radius || 250]); });
+    window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(plRows), 'Moje miejsca');
+
+    window.XLSX.writeFile(wb, 'ewidencja-przebiegu-' + mk + '.xlsx');
+  };
+
+  $('expPdf').onclick = function(){
+    if(!window.jspdf || !window.jspdf.jsPDF){ alert('Biblioteka PDF nie jest jeszcze załadowana.'); return; }
+    var mk = $('repMonth').value || monthKey(Date.now());
+    var list = STATE.trips
+      .filter(function(t){ return monthKey(t.endTs || t.startTs) === mk; })
+      .sort(function(a,b){ return (a.startTs || 0) - (b.startTs || 0); });
+    var rate = Number(STATE.cfg.rate) || 0;
+    var doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+
+    doc.setFontSize(14);
+    doc.text(stripPl('EWIDENCJA PRZEBIEGU POJAZDU — OKRES: ' + mk), 14, 16);
+    doc.setFontSize(10);
+    doc.text(stripPl('Nr rej.: ' + (STATE.cfg.reg || '-') + '   |   Pojazd: ' + (STATE.cfg.car || '-') + '   |   Kierowca: ' + (STATE.cfg.driver || '-') + '   |   Stawka: ' + rate.toFixed(2) + ' zl/km'), 14, 23);
+
+    var y = 32;
+    doc.setFillColor(31, 122, 77);
+    doc.setTextColor(255, 255, 255);
+    doc.rect(14, y - 5, 269, 7, 'F');
+    doc.setFontSize(8.5);
+    doc.text('Lp', 16, y);
+    doc.text('Data', 25, y);
+    doc.text('Trasa (skad - dokad)', 56, y);
+    doc.text('Cel wyjazdu', 132, y);
+    doc.text('Start km', 194, y);
+    doc.text('Koniec km', 216, y);
+    doc.text('Dystans', 240, y);
+    doc.text('Kwota zl', 262, y);
+
+    doc.setTextColor(24, 24, 22);
+    y += 7;
+    var totalKm = 0;
+    list.forEach(function(t, i){
+      if(y > 188){ doc.addPage(); y = 18; }
+      var dist = Math.max(0, t.endKm - t.startKm);
+      totalKm += dist;
+      doc.text(String(i+1), 16, y);
+      doc.text(fmtDateTime(t.startTs), 25, y);
+      doc.text(stripPl((t.startLoc||'') + ' - ' + (t.endLoc||'')).slice(0, 42), 56, y);
+      doc.text(stripPl(t.purpose||'').slice(0, 34), 132, y);
+      doc.text(String(t.startKm), 194, y);
+      doc.text(String(t.endKm), 216, y);
+      doc.text(dist + ' km', 240, y);
+      doc.text((dist * rate).toFixed(2), 262, y);
+      doc.setDrawColor(220, 220, 215);
+      doc.line(14, y + 2, 283, y + 2);
+      y += 6.5;
+    });
+
+    y += 4;
+    doc.setFontSize(10);
+    doc.text(stripPl('RAZEM W OKRESIE: ' + totalKm + ' km   |   KWOTA DO ROZLICZENIA: ' + (totalKm * rate).toFixed(2) + ' zl'), 14, y);
+    doc.text(stripPl('Podpis pracownika / kierowcy: ........................................'), 185, y + 12);
+    doc.save('ewidencja-przebiegu-' + mk + '.pdf');
+  };
+
+  // =========================================================
+  // OPTIONS MODAL, FULL JSON BACKUP & SERVICE WORKER OFFLINE
+  // =========================================================
+  $('btnOpenOpt').onclick = function(){
+    $('optModal').classList.add('on');
+    checkOfflineStatus();
+  };
+  $('optClose').onclick = function(){ $('optModal').classList.remove('on'); };
+
+  $('btnBackupJson').onclick = async function(){
+    var includePhotos = $('chkBackupPhotos').checked;
+    var photosMap = {};
+    if(includePhotos){
+      var ids = [];
+      if(STATE.active && STATE.active.startPhotoId) ids.push(STATE.active.startPhotoId);
+      STATE.trips.forEach(function(t){
+        if(t.startPhotoId) ids.push(t.startPhotoId);
+        if(t.endPhotoId) ids.push(t.endPhotoId);
+      });
+      for(var i = 0; i < ids.length; i++){
+        var dUrl = await getPhotoIDB(ids[i]);
+        if(dUrl) photosMap[ids[i]] = dUrl;
+      }
+    }
+    var payload = {
+      app: 'kilometrowka-pwa',
+      version: APP_BUILD,
+      exportedAt: new Date().toISOString(),
+      state: STATE,
+      photos: photosMap
+    };
+    downloadBlob(new Blob([JSON.stringify(payload)], { type: 'application/json' }), 'kilometrowka-kopia-' + fmtDateOnly(Date.now()) + '.json');
+    $('optMsg').textContent = 'Zapisano pełną kopię zapasową JSON.';
+  };
+
+  $('btnRestoreJson').onclick = function(){ $('jsonFileInput').click(); };
+  $('jsonFileInput').onchange = function(e){
+    var f = e.target.files && e.target.files[0];
+    if(!f) return;
+    var reader = new FileReader();
+    reader.onload = async function(){
+      try {
+        var obj = JSON.parse(reader.result);
+        var st = obj.state || obj;
+        if(!st || !Array.isArray(st.trips)) throw new Error('Nieprawidłowy plik kopii.');
+        STATE.trips = st.trips;
+        STATE.active = st.active || null;
+        if(Array.isArray(st.places)) STATE.places = st.places;
+        if(st.cfg) STATE.cfg = Object.assign(STATE.cfg, st.cfg);
+        saveState();
+        if(obj.photos && typeof obj.photos === 'object'){
+          var keys = Object.keys(obj.photos);
+          for(var i = 0; i < keys.length; i++){
+            await savePhotoIDB(keys[i], obj.photos[keys[i]]);
+          }
+        }
+        renderAll();
+        $('optMsg').textContent = 'Przywrócono ' + STATE.trips.length + ' tras z kopii zapasowej.';
+      } catch(err){
+        $('optMsg').textContent = 'Błąd odczytu kopii JSON: ' + err.message;
+      }
+    };
+    reader.readAsText(f);
+  };
+
+  // Service Worker registration & Offline Cache Management
+  if('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
+    navigator.serviceWorker.register('sw.js').catch(function(){});
+  }
+
+  async function checkOfflineStatus(){
+    if(!('caches' in window)){
+      $('offStatus').textContent = 'Tryb offline dostępny po publikacji na GitHub Pages (HTTPS).';
+      return;
+    }
+    var has = await caches.has(SW_CACHE);
+    $('offStatus').textContent = has
+      ? 'Gotowe do pracy offline (zapisano pliki aplikacji w pamięci urządzenia).'
+      : 'Pliki nie są jeszcze w pełni zapisane offline — kliknij przycisk poniżej, mając internet.';
+  }
+
+  $('btnCacheAll').onclick = async function(){
+    if(!('caches' in window)){
+      $('offStatus').textContent = 'Cache API działa dopiero po wrzuceniu plików na serwer HTTPS (GitHub Pages).';
+      return;
+    }
+    $('offStatus').textContent = 'Zapisuję pliki aplikacji oraz silnik OCR do pamięci offline…';
+    try {
+      var c = await caches.open(SW_CACHE);
+      var urls = [
+        './', 'index.html', 'manifest.json', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png',
+        'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js',
+        'https://cdn.jsdelivr.net/npm/exifr@7/dist/lite.umd.js',
+        'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
+        'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'
+      ];
+      await Promise.all(urls.map(function(u){ return c.add(u).catch(function(){}); }));
+      if(window.Tesseract && !tesseractWorker){
+        tesseractWorker = await window.Tesseract.createWorker('eng');
+      }
+      await checkOfflineStatus();
+    } catch(e){
+      $('offStatus').textContent = 'Nie udało się zapisać części zasobów offline.';
+    }
+  };
+
+  $('btnClearCache').onclick = async function(){
+    if(!('caches' in window)) return;
+    var keys = await caches.keys();
+    await Promise.all(keys.filter(function(k){ return k.indexOf(SW_PREFIX) === 0; }).map(function(k){ return caches.delete(k); }));
+    await checkOfflineStatus();
+  };
+
+  $('btnCheckUpd').onclick = async function(){
+    $('updStatus').textContent = 'Sprawdzam dostępność nowej wersji…';
+    try {
+      var res = await fetch('sw.js?t=' + Date.now(), { cache: 'no-store' });
+      var txt = await res.text();
+      var m = txt.match(/APP_BUILD\s*=\s*'([^']+)'/);
+      var remoteVer = m ? m[1] : null;
+      if(remoteVer && remoteVer !== APP_BUILD){
+        $('updStatus').innerHTML = 'Dostępna nowa wersja: <b>v' + esc(remoteVer) + '</b>. <button class="btn p sm" id="btnReloadNow">Odśwież teraz</button>';
+        $('btnReloadNow').onclick = function(){ location.reload(); };
+      } else {
+        $('updStatus').textContent = 'Masz najnowszą wersję (v' + APP_BUILD + ').';
+      }
+    } catch(e){
+      $('updStatus').textContent = 'Brak połączenia z serwerem (tryb offline).';
+    }
+  };
+
+  $('bldFooter').textContent = 'v' + APP_BUILD + ' · 100% lokalne PWA';
+  $('verLabel').textContent = 'Wersja ' + APP_BUILD;
+
+  renderAll();
+})();
+</script>
+</body>
+</html>
