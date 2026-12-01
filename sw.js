@@ -1,4 +1,4 @@
-var APP_BUILD = '1.0.0';
+var APP_BUILD = '2.0.0';
 var PREFIX = 'kilometrowka-pwa:';
 var CACHE_NAME = PREFIX + APP_BUILD;
 
@@ -13,16 +13,13 @@ var CORE_ASSETS = [
 ];
 
 var CDN_LIBS = [
-  'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js',
   'https://cdn.jsdelivr.net/npm/exifr@7/dist/lite.umd.js',
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'
 ];
 
 function isCacheableExternal(url) {
-  return CDN_LIBS.indexOf(url) !== -1 ||
-    url.indexOf('https://cdn.jsdelivr.net/npm/tesseract.js') === 0 ||
-    url.indexOf('https://tessdata.projectnaptha.com/') === 0;
+  return CDN_LIBS.indexOf(url) !== -1;
 }
 
 self.addEventListener('install', function(event) {
